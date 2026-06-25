@@ -15,7 +15,29 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+        // Callstack brownfield plugin: builds an AAR that embeds all RN deps.
+        // https://mvnrepository.com/artifact/com.callstack.react/brownfield-gradle-plugin
+        classpath("com.callstack.react:brownfield-gradle-plugin:0.6.2")
     }
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// --- IDE-launched Gradle: avoid resolving react-native via `node` ---------
+// Native modules (gesture-handler, reanimated, screens, svg, worklets) resolve
+// the react-native package at CONFIGURATION (sync) time by shelling out to
+// `node --print "require.resolve('react-native/package.json')"`. When Gradle is
+// launched from Android Studio / IntelliJ it does NOT inherit the login-shell
+// PATH, so `node` (installed via nvm, brew, etc.) is not found and sync fails:
+//   A problem occurred starting process 'command 'node'' -> Cannot run program "node"
+// Each of those libs first honors the `REACT_NATIVE_NODE_MODULES_DIR` ext
+// property and skips the `node` call entirely. We compute it here with a plain
+// relative path (no `node`), so sync works from the IDE and the CLI, on any
+// Gradle / Node version. It's set on every project so it's visible both to
+// libs that read rootProject.ext (safeExtGet: gesture-handler, svg) and to
+// libs that read the :app project ext (safeAppExtGet: reanimated, screens,
+// worklets).
+def reactNativeNodeModulesDir = file("${rootDir}/../node_modules/react-native").absolutePath
+allprojects {
+    ext.REACT_NATIVE_NODE_MODULES_DIR = reactNativeNodeModulesDir
+}

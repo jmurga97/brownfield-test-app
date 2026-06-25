@@ -1,0 +1,15 @@
+diff --git a/node_modules/react-native-css-interop/dist/metro/expo.js b/node_modules/react-native-css-interop/dist/metro/expo.js
+index aef75e4..f700ee4 100644
+--- a/node_modules/react-native-css-interop/dist/metro/expo.js
++++ b/node_modules/react-native-css-interop/dist/metro/expo.js
+@@ -12,7 +12,9 @@ function expoColorSchemeWarning() {
+ }
+ function isExpo() {
+     try {
+-        require("@expo/config");
++        // Require the actual Expo SDK, not just @expo/config (which can be
++        // pulled in transitively by non-Expo tooling such as brownfield CLIs).
++        require.resolve("expo");
+         return true;
+     }
+     catch {

@@ -8,11 +8,14 @@ require Pod::Executable.execute_command('node', ['-p',
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
+# Firebase iOS SDK ships as static xcframeworks; keep RNFirebase static under
+# the static-framework linkage below.
+$RNFirebaseAsStaticFramework = true
+
+# Rock brownfield packaging requires pods to be built as frameworks, so that
+# ReactBrownfield (and friends) emit `.framework` bundles that `package:ios`
+# can turn into xcframeworks. Static linkage keeps each pod a static `.framework`.
+use_frameworks! :linkage => :static
 
 target 'BrownfieldApp' do
   config = use_native_modules!
@@ -23,6 +26,12 @@ target 'BrownfieldApp' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # Brownfield framework target inherits all pods from the app target so the
+  # React Native runtime (Hermes, ReactBrownfield, etc.) is available to it.
+  target 'brownfieldapptest' do
+    inherit! :complete
+  end
+
   post_install do |installer|
     react_native_post_install(
       installer,
@@ -30,5 +39,29 @@ target 'BrownfieldApp' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    installer.pods_project.targets.each do |target|
+      target.build_configurations.each do |config|
+        # @react-native-firebase / Worklets as static frameworks include
+        # non-modular React-Core headers. Under Xcode explicit modules the
+        # per-target CLANG_WARN_NON_MODULAR_INCLUDE_IN_FRAMEWORK_MODULE setting
+        # is ignored, so ALLOW it explicitly and downgrade the diagnostic in
+        # OTHER_CFLAGS (the flag that survives the module PCM precompile).
+        # Required for `rock package:ios` (Release) to build.
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        other_cflags = config.build_settings['OTHER_CFLAGS'] || ['$(inherited)']
+        other_cflags = [other_cflags] unless other_cflags.is_a?(Array)
+        config.build_settings['OTHER_CFLAGS'] = (other_cflags + [
+          '-Wno-non-modular-include-in-framework-module',
+          '-Wno-error=non-modular-include-in-framework-module',
+        ]).uniq
+        # ReactBrownfield ships with library evolution on (BUILD_LIBRARY_FOR_
+        # DISTRIBUTION=YES), which makes Xcode verify a .swiftinterface and
+        # fails ("underlying Objective-C module not found"). Not needed to run
+        # the app, so disable it for all pods.
+        config.build_settings['BUILD_LIBRARY_FOR_DISTRIBUTION'] = 'NO'
+        config.build_settings['SWIFT_ENABLE_LIBRARY_EVOLUTION'] = 'NO'
+      end
+    end
   end
 end

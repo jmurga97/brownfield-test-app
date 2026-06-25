@@ -1,6 +1,27 @@
 pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
 plugins { id("com.facebook.react.settings") }
-extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+
+// Autolinking runs `npx @react-native-community/cli config`. When Gradle is
+// launched from an IDE (Android Studio / IntelliJ), it does NOT inherit the
+// login-shell PATH, so `npx`/`node` installed via nvm are not found and the
+// build fails with: A problem occurred starting process 'command 'npx''
+//   -> Cannot run program "npx" ... error=2 (No such file or directory)
+//
+// Fix: run the command through bash, loading nvm if present, and otherwise
+// fall back to whatever is on PATH. Works from the IDE and the CLI, and is
+// independent of the Gradle / Node version.
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
+  if (isWindows) {
+    ex.autolinkLibrariesFromCommand()
+  } else {
+    ex.autolinkLibrariesFromCommand([
+      'bash', '-c',
+      'export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" >/dev/null 2>&1; exec npx @react-native-community/cli config'
+    ])
+  }
+}
 rootProject.name = 'BrownfieldApp'
 include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')
+include ':brownfieldapptest'

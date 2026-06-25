@@ -14,3 +14,7 @@ gem 'bigdecimal'
 gem 'logger'
 gem 'benchmark'
 gem 'mutex_m'
+# Ruby 3.4/4.0 removed these too; CFPropertyList requires 'kconv' (provided by
+# the nkf gem) and molinillo requires 'tsort'. Needed for `bundle exec pod`.
+gem 'nkf'
+gem 'tsort'
